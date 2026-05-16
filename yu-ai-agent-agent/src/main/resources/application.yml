@@ -1,0 +1,26 @@
+server:
+  port: 8125
+
+spring:
+  application:
+    name: yu-ai-agent-agent
+  ai:
+    openai:
+      api-key: f3f7fd5125044bf3814484d3b313561e.C61AeIyOiMP8EMbm
+      # GLM 路径为 /api/paas/v4/...，需显式覆盖 OpenAI 默认的 /v1/...
+      base-url: https://open.bigmodel.cn
+      chat:
+        completions-path: /api/paas/v4/chat/completions
+        options:
+          model: glm-4.5-air
+
+# 自定义配置
+yuai:
+  search-api:
+    key: ${SEARCH_API_KEY:your-search-api-key}
+  agent:
+    max-iterations: ${AGENT_MAX_ITERATIONS:20}
+
+# Knife4j 接口文档配置
+knife4j:
+  enable: true

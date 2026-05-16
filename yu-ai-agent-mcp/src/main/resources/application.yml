@@ -1,0 +1,15 @@
+server:
+  port: 8124
+
+spring:
+  application:
+    name: yu-ai-agent-mcp
+  ai:
+    mcp:
+      server:
+        name: yu-ai-agent-mcp-server
+        version: 1.0.0
+
+yuai:
+  pexels:
+    key: ${PEXELS_API_KEY:your-pexels-api-key}

@@ -1,0 +1,48 @@
+server:
+  port: 8123
+
+spring:
+  application:
+    name: yu-ai-agent
+  ai:
+    openai:
+      api-key: f3f7fd5125044bf3814484d3b313561e.C61AeIyOiMP8EMbm
+      # GLM 的路径是 /api/paas/v4/...，不是 /v1/...，需要显式指定 completions/embeddings 路径
+      base-url: https://open.bigmodel.cn
+      chat:
+        completions-path: /api/paas/v4/chat/completions
+        options:
+          # 注意：glm-4.5 / glm-4.5-air 属于推理模型，流式返回会先大量输出 reasoning_content（思考过程），
+          # Spring AI OpenAI 适配默认只读 content，会造成前端长时间看不到输出。
+          # 如需拍拍就出结果，推荐先用 glm-4-flash / glm-4-air。
+          model: glm-4-flash
+      embedding:
+        embeddings-path: /api/paas/v4/embeddings
+        options:
+          model: embedding-3
+    vectorstore:
+      pgvector:
+        dimensions: 1536
+        index-type: hnsw
+        distance-type: cosine_distance
+  datasource:
+    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DB:yu_ai_agent}
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:postgres}
+
+# Knife4j
+knife4j:
+  enable: true
+
+# 自定义配置
+yuai:
+  search-api:
+    key: ${SEARCH_API_KEY:your-search-api-key}
+  pexels:
+    key: ${PEXELS_API_KEY:your-pexels-api-key}
+  chat-memory:
+    storage-path: ${CHAT_MEMORY_PATH:./chat-memory}
+    max-messages: ${CHAT_MEMORY_MAX_MESSAGES:20}
+  rag:
+    knowledge-path: classpath:knowledge/
+    enabled: ${RAG_ENABLED:false}
