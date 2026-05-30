@@ -16,18 +16,12 @@ public class ToolRegistryConfig {
     public ToolCallback[] allToolCallbacks(
             WebSearchTool webSearchTool,
             WebScrapeTool webScrapeTool,
-            FileOperationTool fileOperationTool,
-            TerminalTool terminalTool,
-            ResourceDownloadTool resourceDownloadTool,
-            PdfGenerateTool pdfGenerateTool
+            ResourceDownloadTool resourceDownloadTool
     ) {
         return ToolCallbacks.from(
                 webSearchTool,
                 webScrapeTool,
-                fileOperationTool,
-                terminalTool,
-                resourceDownloadTool,
-                pdfGenerateTool
+                resourceDownloadTool
         );
     }
 }

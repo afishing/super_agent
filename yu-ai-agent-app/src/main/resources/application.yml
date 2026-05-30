@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: yu-ai-agent
+  # 需要启用 RAG 时，请确保 PostgreSQL + PgVector 已启动。
+  # 若本机无 PG，请注释下面两行 exclude。
+#  autoconfigure:
+#    exclude:
+#      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+#      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
   ai:
     openai:
       api-key: f3f7fd5125044bf3814484d3b313561e.C61AeIyOiMP8EMbm
@@ -20,15 +26,17 @@ spring:
         embeddings-path: /api/paas/v4/embeddings
         options:
           model: embedding-3
+          dimensions: 1024   # embedding-3 支持 512/1024/2048，HNSW 索引上限 2000，选 1024
     vectorstore:
       pgvector:
-        dimensions: 1536
+        initialize-schema: true
+        dimensions: 1024      # 与上方 embedding.options.dimensions 保持一致
         index-type: hnsw
         distance-type: cosine_distance
   datasource:
     url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DB:yu_ai_agent}
     username: ${PG_USER:postgres}
-    password: ${PG_PASSWORD:postgres}
+    password: ${PG_PASSWORD:wsp0222.}
 
 # Knife4j
 knife4j:
@@ -37,7 +45,7 @@ knife4j:
 # 自定义配置
 yuai:
   search-api:
-    key: ${SEARCH_API_KEY:your-search-api-key}
+    key: ${SEARCH_API_KEY:UDbLXLfnpXaauMayMgKQsXin}
   pexels:
     key: ${PEXELS_API_KEY:your-pexels-api-key}
   chat-memory:
@@ -45,4 +53,4 @@ yuai:
     max-messages: ${CHAT_MEMORY_MAX_MESSAGES:20}
   rag:
     knowledge-path: classpath:knowledge/
-    enabled: ${RAG_ENABLED:false}
+    enabled: ${RAG_ENABLED:true}

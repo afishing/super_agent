@@ -43,27 +43,27 @@ public class ReActAgent {
      * 系统提示词模板
      */
     private static final String REACT_SYSTEM_PROMPT = """
-            You are an autonomous AI agent that solves tasks using the ReAct (Reasoning + Acting) approach.
+            你是一个使用 ReAct（推理+行动）模式自主完成任务的 AI 智能体。
 
-            You have access to the following tools:
+            你可以使用以下工具：
             %s
 
-            For each step, you MUST respond in this exact format:
-            Thought: [Your reasoning about what to do next]
-            Action: [Tool name to use, or FINISH if the task is complete]
-            Action Input: [Input for the tool as a JSON string]
+            【重要】每一步你都必须严格按以下格式回复，不要加任何多余内容：
+            Thought: [你对下一步该怎么做的思考]
+            Action: [工具名称，任务完成时填 FINISH]
+            Action Input: [工具输入，JSON 格式]
 
-            When you have completed the task, use:
-            Thought: [Summary of what was accomplished]
+            任务完成时：
+            Thought: [总结完成情况]
             Action: FINISH
-            Action Input: [Final answer/result to present to the user]
+            Action Input: [最终答案]
 
-            Important rules:
-            1. Always think step by step
-            2. Use tools when you need information or need to perform actions
-            3. After each observation, reassess your plan
-            4. Complete the task thoroughly before finishing
-            5. If a tool fails, try an alternative approach
+            规则：
+            1. 每次只输出一组 Thought/Action/Action Input
+            2. 需要信息或执行操作时使用工具
+            3. 工具失败时尝试其他方法
+            4. 格式必须严格：Thought: 后换行，Action: 后换行，Action Input: 后换行
+            5. Action Input 必须是合法 JSON
             """;
 
     /**
@@ -87,8 +87,8 @@ public class ReActAgent {
      * 解析 AI 回复中 Thought/Action/Action Input 的正则模式
      */
     private static final Pattern REACT_PATTERN = Pattern.compile(
-            "Thought:\\s*(.+?)(?=\\nAction:)\\s*Action:\\s*(.+?)(?=\\nAction Input:)\\s*Action Input:\\s*(.+)",
-            Pattern.DOTALL
+            "Thought:\\s*(.+?)(?=\\s*Action:)\\s*Action:\\s*(.+?)(?=\\s*Action\\s*Input:)\\s*Action\\s*Input:\\s*(.+)",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE
     );
 
     public ReActAgent(ChatClient agentChatClient, ToolCallback[] allToolCallbacks) {
@@ -387,7 +387,15 @@ public class ReActAgent {
         try {
             for (ToolCallback callback : toolCallbacks) {
                 if (callback.getToolDefinition().name().equals(toolName)) {
-                    String result = callback.call(toolInput);
+                    String result;
+                    try {
+                        result = callback.call(toolInput);
+                    } catch (Exception parseEx) {
+                        // AI 输出的 JSON 可能不规范（中文未转义、换行等），尝试修复
+                        log.warn("Direct call failed, attempting JSON repair for tool: {}", toolName);
+                        String repairedInput = repairJson(toolInput);
+                        result = callback.call(repairedInput);
+                    }
                     log.debug("Tool {} result: {}", toolName,
                             result != null && result.length() > 200
                                     ? result.substring(0, 200) + "..." : result);
@@ -400,6 +408,60 @@ public class ReActAgent {
         } catch (Exception e) {
             log.error("Error executing tool: {}", toolName, e);
             return "Error executing tool '" + toolName + "': " + e.getMessage();
+        }
+    }
+
+    /**
+     * 修复 AI 输出的不规范 JSON：转义特殊字符、处理未闭合引号等
+     */
+    private String repairJson(String json) {
+        if (json == null || json.isBlank()) return "{}";
+        json = json.trim();
+
+        // 如果已经是合法 JSON，直接返回
+        try {
+            objectMapper.readTree(json);
+            return json;
+        } catch (Exception ignored) {}
+
+        // 尝试提取 JSON 对象 {...}
+        int start = json.indexOf('{');
+        int end = json.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+            String inner = json.substring(start, end + 1);
+            // 逐字符修复：确保字符串值内的特殊字符被转义
+            StringBuilder sb = new StringBuilder();
+            boolean inString = false;
+            char prev = 0;
+            for (int i = 0; i < inner.length(); i++) {
+                char c = inner.charAt(i);
+                if (c == '"' && prev != '\\') {
+                    inString = !inString;
+                    sb.append(c);
+                } else if (inString) {
+                    // 在字符串内部，转义换行和回车
+                    if (c == '\n') sb.append("\\n");
+                    else if (c == '\r') sb.append("");
+                    else if (c == '\t') sb.append("\\t");
+                    else sb.append(c);
+                } else {
+                    sb.append(c);
+                }
+                prev = c;
+            }
+
+            String repaired = sb.toString();
+            try {
+                objectMapper.readTree(repaired);
+                return repaired;
+            } catch (Exception ignored) {}
+        }
+
+        // 最后兜底：把整个字符串作为一个 value 包裹
+        try {
+            return "{\"raw_input\": " + objectMapper.writeValueAsString(json) + "}";
+        } catch (Exception e) {
+            return "{}";
         }
     }
 

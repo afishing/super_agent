@@ -12,12 +12,14 @@ spring:
       chat:
         completions-path: /api/paas/v4/chat/completions
         options:
-          model: glm-4.5-air
+          model: glm-4v-flash
+      embedding:
+        embeddings-path: /api/paas/v4/embeddings
 
 # 自定义配置
 yuai:
   search-api:
-    key: ${SEARCH_API_KEY:your-search-api-key}
+    key: ${SEARCH_API_KEY:UDbLXLfnpXaauMayMgKQsXin}
   agent:
     max-iterations: ${AGENT_MAX_ITERATIONS:20}
 

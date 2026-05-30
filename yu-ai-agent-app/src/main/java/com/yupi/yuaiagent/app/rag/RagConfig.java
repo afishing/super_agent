@@ -10,6 +10,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 
 import java.util.List;
@@ -38,7 +39,7 @@ public class RagConfig {
 
             try {
                 // 1. 读取知识文档
-                Resource resource = new org.springframework.core.io.ClassPathResource("knowledge/love_knowledge.md");
+                Resource resource = new ClassPathResource("knowledge/love_knowledge.md");
                 TextReader textReader = new TextReader(resource);
                 List<Document> documents = textReader.get();
 

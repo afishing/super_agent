@@ -17,6 +17,10 @@ export default defineConfig({
       '/api/agent': {
         target: 'http://localhost:8125',
         changeOrigin: true
+      },
+      '/api/vision': {
+        target: 'http://localhost:8125',
+        changeOrigin: true
       }
     }
   }

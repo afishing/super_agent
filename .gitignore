@@ -52,6 +52,8 @@ desktop.ini
 # ====== 项目运行时数据 ======
 chat-memory/*.json
 !chat-memory/.gitkeep
+chat-memory/*.json
+!chat-memory/.gitkeep
 
 # ====== Secret ======
 **/application-local.yml

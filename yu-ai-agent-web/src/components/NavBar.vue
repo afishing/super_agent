@@ -1,15 +1,21 @@
 <template>
   <nav class="navbar">
-    <div class="navbar-brand">
-      <span class="logo">💕</span>
-      <span class="title">AI 恋爱大师</span>
+    <div class="navbar-brand" @click="$router.push('/')">
+      <span class="logo">🐟</span>
+      <span class="title">Yu AI Agent</span>
     </div>
     <div class="navbar-tabs">
+      <router-link to="/" class="tab-item" active-class="active">
+        🏠 首页
+      </router-link>
       <router-link to="/chat" class="tab-item" active-class="active">
-        恋爱对话
+        💕 恋爱大师
       </router-link>
       <router-link to="/agent" class="tab-item" active-class="active">
-        超级智能体
+        🤖 超级智能体
+      </router-link>
+      <router-link to="/vision" class="tab-item" active-class="active">
+        👁️ 图像识别
       </router-link>
     </div>
   </nav>
