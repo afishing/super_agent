@@ -13,13 +13,13 @@ function setup() {
   let unmount
   const downloads = []
   const blobs = new Map()
-  const chat = runInNewContext(script + '\n({switchChat, currentChatId, messages, inputMessage, sendMessage, chatList, exportMarkdown})', {
+  const chat = runInNewContext(script + '\n({switchChat, currentChatId, messages, inputMessage, sendMessage, chatList, exportMarkdown, deleteChat, createNewChat, openSessions, sessionError, finding, query, matches, resultPosition, moveMatch, closeFind})', {
     ref: value => ({ value }),
     computed: getter => ({ get value() { return getter() } }),
     nextTick: fn => Promise.resolve().then(fn),
     onMounted() {},
     onBeforeUnmount(fn) { unmount = fn },
-    AbortController, Blob,
+    AbortController, Blob, confirm: () => true,
     URL: {
       createObjectURL(blob) { blobs.set('blob:test', blob); return 'blob:test' },
       revokeObjectURL(url) { blobs.delete(url) }
@@ -36,7 +36,7 @@ function setup() {
     fetch: (url, options) => new Promise((resolve, reject) => {
       // Ignore abort to simulate a response already queued by the browser.
       requests.push({
-        url, reject, signal: options?.signal,
+        url, reject, signal: options?.signal, respond: (data, code = 0) => resolve({ ok: true, json: async () => ({ code, data }) }),
         finish: content => resolve({ ok: true, json: async () => ({
           code: 0, data: [{ role: 'user', content }]
         }) })
@@ -166,4 +166,100 @@ test('empty, pending and partially streamed conversations cannot be exported', a
   streams[0].onerror()
   chat.exportMarkdown()
   assert.equal(downloads.length, 1)
+})
+
+test('Markdown headings preserve punctuation and neutralize image syntax', async () => {
+  const { chat, downloads } = setup()
+  chat.currentChatId.value = 'a'
+  chat.chatList.value = [{ id: 'a', name: '![清单](x) *对比* A_B\n#1' }]
+  chat.messages.value = [{ role: 'user', content: 'hello' }]
+  chat.exportMarkdown()
+  assert.equal((await downloads[0].blob.text()).split('\n')[0],
+    '# \\!\\[清单\\](x) \\*对比\\* A\\_B \\#1')
+})
+
+test('drafts stay in their own chat, survive a retry and clear on send', async () => {
+  const { chat, requests, streams } = setup()
+  const visit = async id => {
+    const pending = chat.switchChat(id)
+    requests.at(-1).finish(id)
+    await pending
+  }
+  await visit('a')
+  chat.inputMessage.value = ' draft A '
+  await visit('b')
+  assert.equal(chat.inputMessage.value, '')
+  chat.inputMessage.value = 'draft B'
+  await visit('a')
+  assert.equal(chat.inputMessage.value, ' draft A ')
+  await visit('a')
+  assert.equal(chat.inputMessage.value, ' draft A ')
+  chat.sendMessage()
+  assert.equal(streams.length, 1)
+  await visit('b')
+  assert.equal(chat.inputMessage.value, 'draft B')
+  await visit('a')
+  assert.equal(chat.inputMessage.value, '')
+})
+
+test('failed deletion keeps the chat and its draft; a reused id starts clean', async () => {
+  const { chat, requests } = setup()
+  chat.currentChatId.value = 'chat_1'
+  chat.chatList.value = [{ id: 'chat_1', name: 'old' }]
+  chat.inputMessage.value = 'do not copy'
+  const first = chat.deleteChat('chat_1')
+  requests.at(-1).respond(null, 500)
+  await first
+  assert.equal(chat.chatList.value[0].name, 'old')
+  assert.equal(chat.inputMessage.value, 'do not copy')
+  const second = chat.deleteChat('chat_1')
+  requests.at(-1).respond('deleted')
+  await second
+  assert.equal(chat.currentChatId.value, 'chat_1')
+  assert.equal(chat.inputMessage.value, '')
+})
+
+test('a failed creation cannot discard the active draft', async () => {
+  const { chat, requests } = setup()
+  chat.currentChatId.value = 'chat_1'
+  chat.chatList.value = [{ id: 'chat_1', name: 'old' }]
+  chat.inputMessage.value = 'draft'
+  const one = chat.createNewChat()
+  const two = chat.createNewChat()
+  for (const request of requests) request.respond(null, 500)
+  await Promise.all([one, two])
+  assert.equal(requests.length, 1)
+  assert.equal(chat.chatList.value.length, 1)
+  assert.equal(chat.inputMessage.value, 'draft')
+})
+
+test('local find counts matching messages and wraps without network calls', () => {
+  const { chat, requests } = setup()
+  chat.messages.value = [
+    { content: '[A] [A]' }, { content: 'other' }, { content: 'prefix [a]' }
+  ]
+  chat.query.value = ' [a] '
+  assert.deepEqual(Array.from(chat.matches.value), [0, 2])
+  chat.moveMatch(-1)
+  assert.equal(chat.resultPosition.value, 1)
+  chat.moveMatch(1)
+  assert.equal(chat.resultPosition.value, 0)
+  chat.closeFind()
+  assert.equal(chat.matches.value.length, 0)
+  assert.equal(requests.length, 0)
+})
+
+test('an unavailable session list cannot masquerade as an empty account', async () => {
+  const { chat, requests } = setup()
+  const pending = chat.openSessions()
+  requests[0].reject(new Error('offline'))
+  await pending
+  assert.ok(chat.sessionError.value)
+  assert.equal(chat.currentChatId.value, '')
+  assert.equal(chat.chatList.value.length, 0)
+  const retry = chat.openSessions()
+  requests[1].respond([])
+  await retry
+  assert.equal(chat.sessionError.value, '')
+  assert.equal(chat.currentChatId.value, 'chat_1')
 })

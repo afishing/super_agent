@@ -82,4 +82,10 @@
   background: #fff;
   font-weight: 600;
 }
+@media (max-width: 760px) {
+  .navbar { padding: 0 10px; gap: 8px; }
+  .navbar-brand .title { display: none; }
+  .navbar-tabs { min-width: 0; overflow-x: auto; }
+  .tab-item { padding: 8px 10px; white-space: nowrap; }
+}
 </style>
