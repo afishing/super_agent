@@ -23,6 +23,13 @@
 
     <!-- 右侧对话区域 -->
     <section class="chat-main">
+      <header class="conversation-tools">
+        <strong>{{ currentChatName }}</strong>
+        <button type="button" class="export-btn" :disabled="!canExport"
+                title="只下载当前已显示的消息，不包含草稿" @click="exportMarkdown">
+          导出 Markdown
+        </button>
+      </header>
       <div class="messages-container" ref="messagesContainer">
         <div v-if="loadingHistory" class="empty-state" role="status">正在加载历史消息…</div>
         <div v-else-if="historyError" class="empty-state" role="alert">
@@ -82,6 +89,37 @@ const historyError = ref(false)
 const streaming = ref(false)
 const canSend = computed(() => Boolean(currentChatId.value && inputMessage.value.trim()) &&
   !loadingHistory.value && !historyError.value && !streaming.value)
+const currentChatName = computed(() =>
+  chatList.value.find(chat => chat.id === currentChatId.value)?.name || '当前对话')
+const canExport = computed(() => Boolean(currentChatId.value && messages.value.length) &&
+  !loadingHistory.value && !historyError.value && !streaming.value)
+
+function exportMarkdown() {
+  if (!canExport.value) return
+  const title = currentChatName.value.replace(/\s+/g, ' ').trim()
+  const lines = ['# ' + title.replace(/[\\*_#[\]<>!~]/g, '\\let historyRequest = null'), '']
+  messages.value.forEach(({ role, content }, index) => {
+    // 将原文保留在足够长的代码围栏内，避免把消息中的 HTML、远程图片当成文档标记。
+    const text = String(content ?? '')
+    const length = (text.match(/~+/g) || []).reduce((n, match) => Math.max(n, match.length + 1), 3)
+    const fence = '~'.repeat(length)
+    lines.push('## ' + (index + 1) + '. ' + (role === 'user' ? '用户' : 'AI 助手'),
+      '', fence + 'text', text, fence, '')
+  })
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(blob)
+  try {
+    link.href = url
+    link.download = '对话-' + title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 80) + '.md'
+    document.body.appendChild(link)
+    link.click()
+  } finally {
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+}
+
 let historyRequest = null
 let activeStream = null
 let disposed = false
@@ -372,6 +410,36 @@ function sendMessage() {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.conversation-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #ebedf4;
+}
+
+.conversation-tools strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+
+.export-btn {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: #eff1ff;
+  color: #4859b7;
+  font-size: 13px;
+}
+
+.export-btn:focus-visible {
+  outline: 2px solid #667eea;
 }
 
 .messages-container {

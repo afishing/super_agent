@@ -11,13 +11,27 @@ function setup() {
   const requests = []
   const streams = []
   let unmount
-  const chat = runInNewContext(script + '\n({switchChat, currentChatId, messages, inputMessage, sendMessage})', {
+  const downloads = []
+  const blobs = new Map()
+  const chat = runInNewContext(script + '\n({switchChat, currentChatId, messages, inputMessage, sendMessage, chatList, exportMarkdown})', {
     ref: value => ({ value }),
     computed: getter => ({ get value() { return getter() } }),
     nextTick: fn => Promise.resolve().then(fn),
     onMounted() {},
     onBeforeUnmount(fn) { unmount = fn },
-    AbortController,
+    AbortController, Blob,
+    URL: {
+      createObjectURL(blob) { blobs.set('blob:test', blob); return 'blob:test' },
+      revokeObjectURL(url) { blobs.delete(url) }
+    },
+    document: {
+      body: { appendChild() {} },
+      createElement: () => ({
+        click() { downloads.push({ filename: this.download, blob: blobs.get(this.href) }) },
+        remove() {}
+      })
+    },
+    setTimeout: fn => fn(),
     console: { error() {} },
     fetch: (url, options) => new Promise((resolve, reject) => {
       // Ignore abort to simulate a response already queued by the browser.
@@ -33,7 +47,7 @@ function setup() {
       close() { this.closed = true }
     }
   })
-  return { chat, requests, streams, unmount }
+  return { chat, requests, streams, unmount, downloads, blobs }
 }
 
 test('out-of-order history cannot overwrite a newer visit to the same chat', async () => {
@@ -115,4 +129,41 @@ test('receiving the first chunk does not allow overlapping replies', () => {
   assert.equal(streams.length, 2)
   unmount()
   assert.ok(streams[1].closed)
+})
+
+test('local Markdown download preserves roles and raw text, excluding drafts', async () => {
+  const { chat, requests, downloads, blobs } = setup()
+  chat.currentChatId.value = 'a'
+  chat.chatList.value = [{ id: 'a', name: '计划/讨论' }, { id: 'b', name: '其他对话' }]
+  chat.messages.value = [
+    { role: 'user', content: '第一行\n第二行' },
+    { role: 'ai', content: '~~~\n<img src="example">\n~~~' }
+  ]
+  chat.inputMessage.value = '保密草稿'
+  chat.exportMarkdown()
+  assert.equal(downloads[0].filename, '对话-计划_讨论.md')
+  const text = await downloads[0].blob.text()
+  assert.ok(text.includes('# 计划/讨论\n\n## 1. 用户'))
+  assert.ok(text.includes('第一行\n第二行'))
+  assert.ok(text.includes('## 2. AI 助手\n\n~~~~text\n~~~\n<img src="example">\n~~~\n~~~~'))
+  assert.ok(!text.includes('保密草稿') && !text.includes('其他对话'))
+  assert.equal(requests.length, 0)
+  assert.equal(blobs.size, 0)
+})
+
+test('empty, pending and partially streamed conversations cannot be exported', async () => {
+  const { chat, requests, streams, downloads } = setup()
+  chat.exportMarkdown()
+  const pending = chat.switchChat('a')
+  chat.exportMarkdown()
+  requests[0].finish('hello')
+  await pending
+  chat.inputMessage.value = 'question'
+  chat.sendMessage()
+  streams[0].onmessage({ data: 'unfinished' })
+  chat.exportMarkdown()
+  assert.equal(downloads.length, 0)
+  streams[0].onerror()
+  chat.exportMarkdown()
+  assert.equal(downloads.length, 1)
 })
